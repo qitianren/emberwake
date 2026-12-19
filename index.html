@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#061820">
+  <meta name="description" content="《雾海余烬 / EMBERWAKE》原创雾海巡灯航海射击游戏。驾驶巡灯船穿越五片海域，打捞强化，击沉深海首领，抵达永夜灯塔。">
+  <title>雾海余烬 / EMBERWAKE</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <canvas id="game-canvas" aria-label="雾海余烬游戏画面"></canvas>
+    <div class="canvas-wash" aria-hidden="true"></div>
+
+    <div id="hud" class="hud is-hidden" aria-live="polite">
+      <div class="hud-top">
+        <section class="hud-card voyage-card">
+          <div class="hud-eyebrow">
+            <span id="sea-chapter">第一海域</span>
+            <span id="sea-index">01 / 05</span>
+          </div>
+          <div class="sea-heading">
+            <strong id="sea-name">浅灯湾</strong>
+            <span id="sea-en">LANTERN BAY</span>
+          </div>
+          <div class="progress-track" aria-hidden="true"><span id="sea-progress-fill"></span></div>
+          <div class="voyage-meta">
+            <span id="sea-clock">00:50</span>
+            <span id="sea-goal">肃清航路</span>
+          </div>
+        </section>
+
+        <section class="hud-card stats-card" aria-label="航行成绩">
+          <div class="stat-cell"><span>航绩</span><strong id="score-value">000000</strong></div>
+          <div class="stat-cell"><span>击沉</span><strong id="kills-value">0</strong></div>
+          <div class="stat-cell"><span>打捞</span><strong id="salvage-value">0</strong></div>
+        </section>
+
+        <div class="hud-tools">
+          <button id="audio-button" class="icon-button" type="button" title="声音开关（M）" aria-label="声音开关">声</button>
+          <button id="pause-button" class="icon-button" type="button" title="暂停（ESC / P）" aria-label="暂停">Ⅱ</button>
+        </div>
+      </div>
+
+      <div id="boss-hud" class="boss-hud is-hidden">
+        <div class="boss-title-row">
+          <div>
+            <span class="boss-kicker">深海首领</span>
+            <strong id="boss-name">鸣钟巨鳌</strong>
+            <span id="boss-en">THE DROWNED BELL</span>
+          </div>
+          <span id="boss-phase" class="boss-phase">第一阶段</span>
+        </div>
+        <div class="boss-track"><span id="boss-fill"></span><i></i></div>
+        <div class="boss-meta"><span id="boss-hp-text">1220 / 1220</span><span id="boss-warning">击沉首领以打开航路</span></div>
+      </div>
+
+      <div class="hud-side">
+        <section class="hud-card vital-card">
+          <div class="vital-heading"><span>巡灯船 · 余烬号</span><b id="level-text">Lv.1</b></div>
+          <div class="meter hull-meter">
+            <div class="meter-label"><span>船体</span><strong id="hull-text">100 / 100</strong></div>
+            <div class="meter-track"><span id="hull-fill"></span></div>
+          </div>
+          <div class="meter xp-meter">
+            <div class="meter-label"><span>打捞共鸣</span><strong id="xp-text">0 / 64</strong></div>
+            <div class="meter-track"><span id="xp-fill"></span></div>
+          </div>
+        </section>
+
+        <section class="hud-card heat-card">
+          <div class="meter-label"><span>舰炮积热</span><strong id="heat-label">稳定</strong></div>
+          <div class="heat-track"><span id="heat-fill"></span></div>
+          <div class="heat-note" id="heat-note">齐射积热 · 过热后需散热至 28</div>
+        </section>
+      </div>
+
+      <div id="field-note" class="field-note">雾中灯标正在指引航向</div>
+      <div id="toast-stack" class="toast-stack" aria-live="assertive"></div>
+
+      <div class="hud-bottom">
+        <div class="ability-bar" aria-label="船只能力">
+          <button class="ability" data-action="dash" type="button">
+            <span class="ability-key">SHIFT</span>
+            <strong>冲刺</strong>
+            <small id="dash-state">就绪</small>
+            <i class="ability-progress" id="dash-progress"></i>
+          </button>
+          <button class="ability" data-action="shock" type="button">
+            <span class="ability-key">SPACE</span>
+            <strong>震荡</strong>
+            <small id="shock-state">就绪</small>
+            <i class="ability-progress" id="shock-progress"></i>
+          </button>
+          <button class="ability" data-action="repair" type="button">
+            <span class="ability-key">Q</span>
+            <strong>修补</strong>
+            <small id="repair-state">×2</small>
+            <i class="ability-progress" id="repair-progress"></i>
+          </button>
+          <button class="ability auto-ability" data-action="auto" type="button">
+            <span class="ability-key">E</span>
+            <strong>自动开火</strong>
+            <small id="auto-state">开启</small>
+            <i class="ability-progress"></i>
+          </button>
+        </div>
+        <div class="desktop-hint">WASD / 方向键航行 · 按住鼠标手动瞄准 · 靠近首领时会自动吸附 · ESC 暂停</div>
+      </div>
+
+      <div id="mobile-controls" class="mobile-controls" aria-hidden="true">
+        <div id="touch-move-zone" class="touch-move-zone"></div>
+        <div id="touch-stick" class="touch-stick"><span id="touch-knob"></span></div>
+        <div class="mobile-actions">
+          <button type="button" data-mobile-action="dash"><b>冲</b><small>冲刺</small></button>
+          <button type="button" data-mobile-action="shock"><b>震</b><small>震荡</small></button>
+          <button type="button" data-mobile-action="repair"><b>修</b><small id="mobile-repair-state">×2</small></button>
+          <button type="button" data-mobile-action="auto"><b>自</b><small id="mobile-auto-state">开火</small></button>
+        </div>
+      </div>
+    </div>
+
+    <section id="screen-home" class="menu-screen home-screen is-active">
+      <div class="home-veil" aria-hidden="true"></div>
+      <div class="home-layout">
+        <div class="home-copy">
+          <p class="eyebrow"><span></span>原创雾海巡灯航海射击<span></span></p>
+          <h1 class="title-cn">雾海余烬</h1>
+          <p class="title-en">EMBERWAKE</p>
+          <p class="home-lead">五片海域，一盏孤灯。<br>驾巡灯船穿过雾与炮火，把最后的光带回灯塔。</p>
+          <div class="home-actions">
+            <button id="start-button" class="button primary" type="button"><span>启航</span><small>SET SAIL</small></button>
+            <button id="guide-button" class="button ghost" type="button">航海指南</button>
+            <button id="home-audio-button" class="button ghost compact-audio" type="button">声音：开</button>
+          </div>
+          <div class="home-record">
+            <div><span>最佳航绩</span><strong id="best-score">尚无记录</strong></div>
+            <div><span>最近战报</span><strong id="recent-run">等待第一次启航</strong></div>
+          </div>
+          <p class="home-foot">单人 · 可离线游玩 · 进度自动保存在本机</p>
+        </div>
+
+        <aside class="route-card">
+          <div class="route-card-head">
+            <span>航线图</span>
+            <small>THE LONG WAY HOME</small>
+          </div>
+          <ol class="route-list">
+            <li><i>01</i><div><strong>浅灯湾</strong><span>残灯与浅滩</span></div><b>50″</b></li>
+            <li><i>02</i><div><strong>碎帆群岛</strong><span>礁群与炮影</span></div><b>52″</b></li>
+            <li class="danger"><i>03</i><div><strong>沉钟海沟</strong><span>首领 · 鸣钟巨鳌</span></div><b>56″</b></li>
+            <li><i>04</i><div><strong>风暴之眼</strong><span>海面炮雨</span></div><b>54″</b></li>
+            <li class="final"><i>05</i><div><strong>永夜灯塔</strong><span>首领 · 灯蚀守望者</span></div><b>60″</b></li>
+          </ol>
+          <p class="route-note">每个海域至少坚持 48 秒。首领尚存时，航路不会提前结算。</p>
+        </aside>
+      </div>
+      <div class="home-corner">EMBW · ORIGINAL BROWSER GAME</div>
+    </section>
+
+    <section id="screen-difficulty" class="menu-screen difficulty-screen">
+      <div class="panel-shell wide-shell">
+        <button class="back-button" id="difficulty-back" type="button" aria-label="返回首页">← 返回</button>
+        <p class="eyebrow centered"><span></span>选择航程<span></span></p>
+        <h2>雾有多深？</h2>
+        <p class="panel-lead">敌舰、弹速与炮雨密度会随难度变化。任意难度都要面对完整五海域与两只首领。</p>
+        <div class="difficulty-grid">
+          <button class="difficulty-card explore" data-difficulty="explore" type="button">
+            <span class="difficulty-signal"><i></i><i></i><i></i></span>
+            <small>DRIFT</small>
+            <strong>探索</strong>
+            <p>海雾温柔，敌火稀疏。适合第一次点亮航灯。</p>
+            <ul><li>敌舰船体 78%</li><li>敌火伤害 72%</li><li>航绩倍率 ×0.8</li></ul>
+            <span class="card-cta">以此难度启航</span>
+          </button>
+          <button class="difficulty-card standard" data-difficulty="standard" type="button">
+            <span class="difficulty-signal"><i></i><i></i><i></i></span>
+            <small>VOYAGE</small>
+            <strong>标准</strong>
+            <p>巡灯船的常规航程。敌群、首领与炮雨按原定节奏出现。</p>
+            <ul><li>标准船体与伤害</li><li>完整敌群密度</li><li>航绩倍率 ×1.0</li></ul>
+            <span class="card-cta">以此难度启航</span>
+          </button>
+          <button class="difficulty-card storm" data-difficulty="storm" type="button">
+            <span class="difficulty-signal"><i></i><i></i><i></i></span>
+            <small>TEMPEST</small>
+            <strong>风暴</strong>
+            <p>怒海不留退路。敌舰更耐打、更密集，首领的攻击更凶。</p>
+            <ul><li>敌舰船体 132%</li><li>敌火伤害 130%</li><li>航绩倍率 ×1.55</li></ul>
+            <span class="card-cta">以此难度启航</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-guide" class="menu-screen guide-screen">
+      <div class="panel-shell wide-shell guide-shell">
+        <button class="back-button" id="guide-back" type="button" aria-label="返回首页">← 返回</button>
+        <p class="eyebrow centered"><span></span>航海手册<span></span></p>
+        <h2>让灯火穿过雾海</h2>
+        <div class="guide-grid">
+          <article class="guide-block">
+            <h3>操舵</h3>
+            <p><b>WASD / 方向键</b> 驾驶余烬号。船首会朝向航向，炮塔独立追踪目标。</p>
+            <p><b>按住鼠标</b> 手动瞄准并开火；准星靠近首领时，炮塔优先锁定首领。松开后回到自动索敌。</p>
+            <p><b>E</b> 开关自动开火。<b>SHIFT</b> 冲刺，短暂无敌并撞击敌舰。<b>SPACE</b> 震荡，清除近身敌弹。<b>Q</b> 消耗修补工具恢复船体。</p>
+          </article>
+          <article class="guide-block">
+            <h3>舰炮</h3>
+            <p>自动索敌只攻击射程内目标；齐射会增加积热。热量达到 100 会过热锁炮，散热至 28 以下才能重新开火。</p>
+            <p>舰炮可以贯穿多个目标。升级与海域补给会改变真实伤害、弹道、燃烧与暴击。</p>
+            <p><b>ESC / P</b> 暂停，<b>M</b> 切换声音。切出窗口会自动暂停。</p>
+          </article>
+          <article class="guide-block danger-block">
+            <h3>威胁</h3>
+            <p><b>追击艇</b>紧咬不放；<b>远程炮艇</b>保持距离射击；<b>冲撞舰</b>蓄势后直线撞击；<b>浮雷</b>漂在航道上，碰触即爆。</p>
+            <p>风暴之眼开始出现海面炮雨：红色圆环是落点预警，离开圆环。首领半血后进入狂暴阶段，弹幕更强。</p>
+            <p>敌人出现前会留下灯标预警。岛屿不可穿越，利用礁群挡住追击也能拉开距离。</p>
+          </article>
+          <article class="guide-block warm-block">
+            <h3>航程与打捞</h3>
+            <p>每片海域都有独立航时，通常在 50—60 秒。击沉第三、第五海域的首领才会打开航路。首领存活时不会提前结算。</p>
+            <p>击沉敌舰掉落打捞碎片，靠近即自动吸附。升级时航程暂停，从三项强化中选一；海域肃清后还可选择额外补给。</p>
+            <p>五种海域：浅灯湾、碎帆群岛、沉钟海沟、风暴之眼、永夜灯塔。抵达灯塔，航程完成。</p>
+          </article>
+        </div>
+        <div class="guide-foot">
+          <span>键盘与鼠标、触屏均可游玩</span>
+          <button id="guide-sail-button" class="button primary small" type="button">选择难度并启航</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="modal-layer" class="modal-layer" aria-live="polite">
+      <section id="overlay-pause" class="modal-screen compact-modal">
+        <div class="modal-card">
+          <p class="eyebrow centered"><span></span>航程暂停<span></span></p>
+          <h2>雾中泊船</h2>
+          <p class="modal-lead">余烬号正在雾里下锚。当前海域、敌舰与弹幕都已冻结。</p>
+          <div class="modal-actions vertical">
+            <button id="resume-button" class="button primary" type="button">继续航行</button>
+            <button id="restart-button" class="button ghost" type="button">以当前难度重开</button>
+            <button id="pause-home-button" class="button ghost" type="button">返回首页</button>
+          </div>
+          <p class="modal-foot">ESC / P 继续 · M 切换声音</p>
+        </div>
+      </section>
+
+      <section id="overlay-upgrade" class="modal-screen wide-modal">
+        <div class="modal-card upgrade-card">
+          <p class="eyebrow centered"><span></span>打捞共鸣<span></span></p>
+          <h2>选择一项强化</h2>
+          <p class="modal-lead">升级期间航程暂歇。强化效果会立即写入舰炮与船体模拟。</p>
+          <div id="upgrade-choices" class="upgrade-grid"></div>
+          <p id="upgrade-empty" class="modal-foot is-hidden">所有强化均已达到层数上限。本次共鸣转换为 12% 船体修复。</p>
+          <div id="upgrade-continue-wrap" class="modal-actions is-hidden">
+            <button id="upgrade-continue" class="button primary" type="button">继续航行</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="overlay-supply" class="modal-screen wide-modal">
+        <div class="modal-card supply-card">
+          <p class="eyebrow centered"><span></span>海域肃清<span></span></p>
+          <h2 id="supply-title">航段完成</h2>
+          <p id="supply-summary" class="modal-lead">基础补给已发放：船体 +12%，修补工具 +1。</p>
+          <div class="supply-grid">
+            <button id="supply-upgrade" class="supply-option" type="button">
+              <span class="supply-icon">图</span>
+              <strong>海图残页</strong>
+              <p>立即获得一次强化三选一，让下一片海域更从容。</p>
+              <small>强化</small>
+            </button>
+            <button id="supply-repair" class="supply-option" type="button">
+              <span class="supply-icon">坞</span>
+              <strong>船坞急修</strong>
+              <p>恢复 34% 最大船体，并在下一海域保留更多容错。</p>
+              <small>修复</small>
+            </button>
+            <button id="supply-tools" class="supply-option" type="button">
+              <span class="supply-icon">箱</span>
+              <strong>工匠补给箱</strong>
+              <p>修补工具 +2，震荡与冲刺立即冷却完毕。</p>
+              <small>工具</small>
+            </button>
+          </div>
+          <p class="modal-foot">选择后自动驶入下一海域</p>
+        </div>
+      </section>
+
+      <section id="overlay-result" class="modal-screen result-modal">
+        <div class="modal-card result-card">
+          <p id="result-kicker" class="eyebrow centered"><span></span>航程结束<span></span></p>
+          <h2 id="result-title">余烬沉海</h2>
+          <p id="result-subtitle" class="modal-lead">雾吞没了最后一点灯火。</p>
+          <div class="result-grid">
+            <div><span>航绩</span><strong id="result-score">0</strong></div>
+            <div><span>击沉</span><strong id="result-kills">0</strong></div>
+            <div><span>海域</span><strong id="result-seas">0 / 5</strong></div>
+            <div><span>航时</span><strong id="result-time">00:00</strong></div>
+            <div><span>首领</span><strong id="result-bosses">0</strong></div>
+            <div><span>打捞</span><strong id="result-salvage">0</strong></div>
+          </div>
+          <div id="result-upgrades" class="result-upgrades"></div>
+          <p id="result-record" class="result-record"></p>
+          <div class="modal-actions">
+            <button id="retry-button" class="button primary" type="button">再次启航</button>
+            <button id="download-button" class="button ghost" type="button">下载战报 JSON</button>
+            <button id="result-home-button" class="button ghost" type="button">返回首页</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <noscript>
+      <div class="noscript">《雾海余烬》需要启用 JavaScript 才能航行。</div>
+    </noscript>
+  </div>
+
+  <script src="engine.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
